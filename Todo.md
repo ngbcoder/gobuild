@@ -116,6 +116,13 @@
 * \[x] Add native detection for Java/Maven (`pom.xml`).
 * \[x] Add default build/test commands for Kotlin (Gradle) and Java (Maven).
 
+### 2.6 Bug Fixes \& Tooling
+
+* \[x] Fix `ScanProjects` skipping the root directory when called with `"."` (`shouldSkipDir`).
+* \[x] Resolve scan root to an absolute path so project names are meaningful.
+* \[x] Add root-level `main.go` so `go install .` works from the project root.
+* \[x] Document `go install` usage in README.
+
 \---
 
 ## Phase 3: Dynamic Plugin System (Weeks 5-6)

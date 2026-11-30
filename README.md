@@ -41,6 +41,15 @@ go build -o ./bin/gobuild ./cmd/gobuild
 go run ./cmd/gobuild
 ```
 
+### Install with go install
+```bash
+# From the project root
+go install .
+
+# Or directly from GitHub
+go install github.com/Ngbcoder/gobuild@latest
+```
+
 ## Documentation
 - `design.md` — High-level architecture and system design.
 - `Todo.md` — Development roadmap and task tracking.

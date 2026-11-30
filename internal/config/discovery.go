@@ -54,6 +54,11 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 		root = "."
 	}
 
+	absRoot, err := filepath.Abs(root)
+	if err == nil {
+		root = absRoot
+	}
+
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, err
@@ -105,6 +110,9 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 }
 
 func shouldSkipDir(name string) bool {
+	if name == "." || name == ".." {
+		return false
+	}
 	switch name {
 	case ".git", ".hg", ".svn":
 		return true
