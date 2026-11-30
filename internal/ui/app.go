@@ -329,6 +329,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						if config.IsAndroidProject(filepath.Join(p.Path, modulePath)) {
 							android = true
 						}
+					} else {
+						// Root build: treat as Android if any module is Android.
+						mods, _ := config.GradleModules(p.Path)
+						for _, mod := range mods {
+							mp := strings.TrimPrefix(mod, ":")
+							mp = strings.ReplaceAll(mp, ":", "/")
+							if config.IsAndroidProject(filepath.Join(p.Path, mp)) {
+								android = true
+								break
+							}
+						}
 					}
 					if !android {
 						continue
