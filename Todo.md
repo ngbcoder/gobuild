@@ -131,6 +131,7 @@
 * \[x] Add `FindLatestApk` helper to locate built APKs.
 * \[x] Prompt to install APK via ADB after a successful Android build.
 * \[x] Run `adb install -r <apk>` (or `installDebug`) on confirmation.
+* \[x] Verify an ADB device is connected before attempting install.
 
 \---
 
