@@ -109,7 +109,7 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 			DetectFile: detectFile,
 			BuildCmd:   buildCmd,
 			TestCmd:    testCmd,
-			IsAndroid:  isAndroidProject(current),
+			IsAndroid:  IsAndroidProject(current),
 		})
 		projectLanguages[current] = lang
 		return nil
@@ -142,8 +142,8 @@ func fileExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// isAndroidProject reports whether a Gradle project uses the Android plugin.
-func isAndroidProject(path string) bool {
+// IsAndroidProject reports whether a Gradle project uses the Android plugin.
+func IsAndroidProject(path string) bool {
 	for _, name := range []string{"build.gradle", "build.gradle.kts"} {
 		content, err := os.ReadFile(filepath.Join(path, name))
 		if err != nil {

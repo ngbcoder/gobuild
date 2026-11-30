@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -317,21 +318,40 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			isBuild := len(m.LastCmd) > 0 && (m.LastCmd[len(m.LastCmd)-1] == "build" || strings.HasSuffix(m.LastCmd[len(m.LastCmd)-1], ":build"))
 			if isBuild {
 				for _, p := range m.Projects {
-					if p.Name == m.LastProject && p.IsAndroid {
-						apk := config.FindLatestApk(p.Path)
-						var cmd []string
-						if apk != "" {
-							cmd = []string{"adb", "install", "-r", apk}
-						} else if m.ActiveModule != "" {
-							cmd = []string{"./gradlew", m.ActiveModule + ":installDebug"}
-						} else {
-							cmd = []string{"./gradlew", "installDebug"}
-						}
-						m.ConfirmPrompt = true
-						m.ConfirmMessage = "Build succeeded. Install APK to device via ADB? (y/n)"
-						m.ConfirmCmd = cmd
-						break
+					if p.Name != m.LastProject {
+						continue
 					}
+					android := p.IsAndroid
+					modulePath := ""
+					if m.ActiveModule != "" {
+						modulePath = strings.TrimPrefix(m.ActiveModule, ":")
+						modulePath = strings.ReplaceAll(modulePath, ":", "/")
+						if config.IsAndroidProject(filepath.Join(p.Path, modulePath)) {
+							android = true
+						}
+					}
+					if !android {
+						continue
+					}
+					apk := config.FindLatestApk(p.Path)
+					if modulePath != "" {
+						apk = config.FindLatestApk(filepath.Join(p.Path, modulePath))
+						if apk == "" {
+							apk = config.FindLatestApk(p.Path)
+						}
+					}
+					var cmd []string
+					if apk != "" {
+						cmd = []string{"adb", "install", "-r", apk}
+					} else if m.ActiveModule != "" {
+						cmd = []string{"./gradlew", m.ActiveModule + ":installDebug"}
+					} else {
+						cmd = []string{"./gradlew", "installDebug"}
+					}
+					m.ConfirmPrompt = true
+					m.ConfirmMessage = "Build succeeded. Install APK to device via ADB? (y/n)"
+					m.ConfirmCmd = cmd
+					break
 				}
 			}
 		}
