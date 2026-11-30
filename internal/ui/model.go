@@ -86,6 +86,11 @@ type Model struct {
 	ModuleIndex        int
 	ActiveModule       string
 
+	// Confirm prompt (e.g. ADB install)
+	ConfirmPrompt  bool
+	ConfirmMessage string
+	ConfirmCmd     []string
+
 	// Auto-scroll preference
 	AutoScroll bool
 }

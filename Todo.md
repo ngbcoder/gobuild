@@ -124,6 +124,14 @@
 * \[x] Add root-level `main.go` so `go install .` works from the project root.
 * \[x] Document `go install` usage in README.
 
+### 2.7 Android \& ADB Support
+
+* \[x] Detect Android Gradle projects (android plugin + AndroidManifest.xml).
+* \[x] Add `IsAndroid` flag to `DiscoveredProject`.
+* \[x] Add `FindLatestApk` helper to locate built APKs.
+* \[x] Prompt to install APK via ADB after a successful Android build.
+* \[x] Run `adb install -r <apk>` (or `installDebug`) on confirmation.
+
 \---
 
 ## Phase 3: Dynamic Plugin System (Weeks 5-6)

@@ -92,6 +92,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		// Confirm prompt (e.g. ADB install)
+		if m.ConfirmPrompt {
+			switch msg.String() {
+			case "y", "Y":
+				m.ConfirmPrompt = false
+				if len(m.ConfirmCmd) > 0 {
+					return m.startTask(m.ConfirmCmd...)
+				}
+				return m, nil
+			case "n", "N", "esc":
+				m.ConfirmPrompt = false
+				m.ConfirmCmd = nil
+				return m, nil
+			}
+			return m, nil
+		}
+
 		// Gradle module picker mode
 		if m.ModulePicker {
 			total := len(m.GradleModules) + 1
@@ -296,6 +313,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.LastProject != "" {
 				m.Statuses[m.LastProject] = "PASSED"
 			}
+			// Android: offer ADB install after a successful build.
+			isBuild := len(m.LastCmd) > 0 && (m.LastCmd[len(m.LastCmd)-1] == "build" || strings.HasSuffix(m.LastCmd[len(m.LastCmd)-1], ":build"))
+			if isBuild {
+				for _, p := range m.Projects {
+					if p.Name == m.LastProject && p.IsAndroid {
+						apk := config.FindLatestApk(p.Path)
+						var cmd []string
+						if apk != "" {
+							cmd = []string{"adb", "install", "-r", apk}
+						} else if m.ActiveModule != "" {
+							cmd = []string{"./gradlew", m.ActiveModule + ":installDebug"}
+						} else {
+							cmd = []string{"./gradlew", "installDebug"}
+						}
+						m.ConfirmPrompt = true
+						m.ConfirmMessage = "Build succeeded. Install APK to device via ADB? (y/n)"
+						m.ConfirmCmd = cmd
+						break
+					}
+				}
+			}
 		}
 		m.Durations[m.LastProject] = msg.Duration
 		summary := fmt.Sprintf("\n--- finished in %s (exit %d) ---", msg.Duration.Round(time.Millisecond), msg.ExitCode)
@@ -382,6 +420,20 @@ func (m Model) View() string {
 	logsWidth := m.Width - sidebarWidth - 6
 	if logsWidth < 20 {
 		logsWidth = 20
+	}
+
+	// Confirm prompt overlay
+	if m.ConfirmPrompt {
+		lines := []string{
+			headerStyle.Render("Confirm"),
+			m.ConfirmMessage,
+			"",
+			statusStyle.Render("[y] Yes  [n] No"),
+		}
+		box := paneStyle.Width(50).Render(strings.Join(lines, "\n"))
+		return appStyle.Width(m.Width).Height(m.Height).Render(
+			lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box),
+		)
 	}
 
 	// Gradle module picker overlay

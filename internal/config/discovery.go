@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // DiscoveredProject represents a project detected from files in the workspace.
@@ -15,6 +16,7 @@ type DiscoveredProject struct {
 	DetectFile string
 	BuildCmd   string
 	TestCmd    string
+	IsAndroid  bool
 }
 
 // DetectProjectType reports whether a directory contains a recognized project file.
@@ -107,6 +109,7 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 			DetectFile: detectFile,
 			BuildCmd:   buildCmd,
 			TestCmd:    testCmd,
+			IsAndroid:  isAndroidProject(current),
 		})
 		projectLanguages[current] = lang
 		return nil
@@ -137,6 +140,51 @@ func shouldSkipDir(name string) bool {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+// isAndroidProject reports whether a Gradle project uses the Android plugin.
+func isAndroidProject(path string) bool {
+	for _, name := range []string{"build.gradle", "build.gradle.kts"} {
+		content, err := os.ReadFile(filepath.Join(path, name))
+		if err != nil {
+			continue
+		}
+		text := string(content)
+		if strings.Contains(text, "com.android.application") ||
+			strings.Contains(text, "com.android.library") ||
+			strings.Contains(text, "com.android") {
+			return true
+		}
+	}
+	// Fallback: AndroidManifest.xml present.
+	if fileExists(filepath.Join(path, "src", "main", "AndroidManifest.xml")) {
+		return true
+	}
+	return false
+}
+
+// FindLatestApk returns the most recently modified APK under root's build outputs.
+func FindLatestApk(root string) string {
+	var latest string
+	var latestTime int64
+	filepath.WalkDir(root, func(current string, d fs.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".apk") {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if info.ModTime().UnixNano() > latestTime {
+			latestTime = info.ModTime().UnixNano()
+			latest = current
+		}
+		return nil
+	})
+	return latest
 }
 
 // DefaultCommands returns the default build and test commands for a language.
