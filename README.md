@@ -43,7 +43,7 @@ go run ./cmd/gobuild
 
 ## Documentation
 - `design.md` — High-level architecture and system design.
-- `todo.md` — Development roadmap and task tracking.
+- `Todo.md` — Development roadmap and task tracking.
 - `AGENTS.md` — Operating guidance for contributors and future work.
 
 ## License
