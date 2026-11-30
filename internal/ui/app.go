@@ -99,7 +99,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "y", "Y":
 				m.ConfirmPrompt = false
 				if len(m.ConfirmCmd) > 0 {
-					return m.startTask(m.ConfirmCmd...)
+					// If this is an ADB install, verify a device is connected first.
+					if len(m.ConfirmCmd) > 0 && m.ConfirmCmd[0] == "adb" {
+						ok, out := runner.AdbHasDevice()
+						if !ok {
+							m.LogBuf += "\n--- adb: no devices connected ---\n"
+							if strings.TrimSpace(out) != "" {
+								m.LogBuf += out + "\n"
+							}
+							m.Viewport.SetContent(m.LogBuf)
+							m.Viewport.GotoBottom()
+							m.ConfirmCmd = nil
+							return m, nil
+						}
+					}
+					cmd := m.ConfirmCmd
+					m.ConfirmCmd = nil
+					return m.startTask(cmd...)
 				}
 				return m, nil
 			case "n", "N", "esc":

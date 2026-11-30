@@ -76,6 +76,25 @@ func RunWithTimeout(parent context.Context, timeout time.Duration, name string, 
 	return captureOutput(cmd)
 }
 
+// AdbHasDevice reports whether at least one ADB device is connected.
+func AdbHasDevice() (bool, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "adb", "devices")
+	out, err := captureOutput(cmd)
+	if err != nil {
+		return false, out
+	}
+	lines := strings.Split(out, "\n")
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[1] == "device" {
+			return true, out
+		}
+	}
+	return false, out
+}
+
 // LogLine is a single chunk of output produced by a streaming task.
 type LogLine struct {
 	Text  string
