@@ -3,8 +3,9 @@ package ui
 import (
 	"time"
 
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/viewport"
+	"github.com/Ngbcoder/gobuild/internal/config"
 	"github.com/Ngbcoder/gobuild/internal/runner"
 )
 
@@ -34,11 +35,23 @@ type TaskFinishedMsg struct {
 	ExitCode int
 }
 
+// ProjectsLoadedMsg carries discovered projects.
+type ProjectsLoadedMsg struct {
+	Projects []config.DiscoveredProject
+	Err      error
+}
+
 // Model stores the application state for the Bubble Tea UI.
 type Model struct {
 	ActiveView ViewMode
 	Width      int
 	Height     int
+
+	// Projects
+	Projects     []config.DiscoveredProject
+	ProjectsErr  error
+	ProjectsLoaded bool
+	Selected     int
 
 	// Log viewport
 	Viewport viewport.Model
@@ -46,12 +59,17 @@ type Model struct {
 	LogBuf   string
 
 	// Task state
-	Running     bool
-	Status      string
-	LastCmd     []string
+	Running      bool
+	Status       string
+	LastCmd      []string
+	LastProject  string
 	LastDuration time.Duration
-	Runner      *runner.TaskRunner
-	MsgCh       chan tea.Msg
+	Runner       *runner.TaskRunner
+	MsgCh        chan tea.Msg
+
+	// Per-project status
+	Statuses   map[string]string
+	Durations  map[string]time.Duration
 
 	// Auto-scroll preference
 	AutoScroll bool
@@ -63,5 +81,7 @@ func NewModel() Model {
 		ActiveView:  DashboardView,
 		Status:      "IDLE",
 		AutoScroll:  true,
+		Statuses:    map[string]string{},
+		Durations:   map[string]time.Duration{},
 	}
 }

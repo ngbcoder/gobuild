@@ -3,11 +3,13 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/Ngbcoder/gobuild/internal/config"
 	"github.com/Ngbcoder/gobuild/internal/runner"
 )
 
@@ -19,11 +21,15 @@ var (
 	passStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true)
 	failStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Bold(true)
 	runStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Bold(true)
+	selStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("229"))
 )
 
 // Init is the Bubble Tea startup hook.
 func (m Model) Init() tea.Cmd {
-	return nil
+	return func() tea.Msg {
+		projs, err := config.ScanProjects(".")
+		return ProjectsLoadedMsg{Projects: projs, Err: err}
+	}
 }
 
 func waitForMsg(ch <-chan tea.Msg) tea.Cmd {
@@ -61,6 +67,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Viewport.SetContent(m.LogBuf)
 		return m, nil
 
+	case ProjectsLoadedMsg:
+		if msg.Err != nil {
+			m.ProjectsErr = msg.Err
+		} else {
+			m.Projects = msg.Projects
+			m.ProjectsLoaded = true
+			if m.Selected >= len(m.Projects) {
+				m.Selected = 0
+			}
+		}
+		return m, nil
+
 	case tea.KeyMsg:
 		// Global quit
 		if msg.String() == "q" || msg.String() == "ctrl+c" {
@@ -70,9 +88,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 
-		// Manual viewport scrolling always allowed
+		// Manual viewport scrolling
 		switch msg.String() {
 		case "up", "down", "pgup", "pgdown", "home", "end":
+			// If projects list has focus-ish: up/down move selection when not in logs view
+			if m.ActiveView != LogsView && (msg.String() == "up" || msg.String() == "down") {
+				if len(m.Projects) > 0 {
+					if msg.String() == "up" {
+						m.Selected--
+						if m.Selected < 0 {
+							m.Selected = len(m.Projects) - 1
+						}
+					} else {
+						m.Selected++
+						if m.Selected >= len(m.Projects) {
+							m.Selected = 0
+						}
+					}
+				}
+				return m, nil
+			}
 			var cmd tea.Cmd
 			m.Viewport, cmd = m.Viewport.Update(msg)
 			return m, cmd
@@ -83,14 +118,40 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.Running {
 				return m, nil
 			}
-			m.LastCmd = []string{"go", "build", "./..."}
-			return m.startTask(m.LastCmd...)
+			p, ok := m.selectedProject()
+			if !ok {
+				return m, nil
+			}
+			cmd := splitCmd(p.BuildCmd)
+			if len(cmd) == 0 {
+				bc, _ := config.DefaultCommands(p.Language)
+				cmd = splitCmd(bc)
+			}
+			if len(cmd) == 0 {
+				return m, nil
+			}
+			m.LastCmd = cmd
+			m.LastProject = p.Name
+			return m.startTask(cmd...)
 		case "t":
 			if m.Running {
 				return m, nil
 			}
-			m.LastCmd = []string{"go", "test", "-v", "./..."}
-			return m.startTask(m.LastCmd...)
+			p, ok := m.selectedProject()
+			if !ok {
+				return m, nil
+			}
+			cmd := splitCmd(p.TestCmd)
+			if len(cmd) == 0 {
+				_, tc := config.DefaultCommands(p.Language)
+				cmd = splitCmd(tc)
+			}
+			if len(cmd) == 0 {
+				return m, nil
+			}
+			m.LastCmd = cmd
+			m.LastProject = p.Name
+			return m.startTask(cmd...)
 		case "k":
 			if m.Runner != nil && m.Running {
 				m.Runner.Cancel()
@@ -101,10 +162,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.Runner != nil {
 					m.Runner.Cancel()
 				}
-				// fall through to rerun after cancel signal; small delay not handled, just rerun
 			}
 			if len(m.LastCmd) == 0 {
-				m.LastCmd = []string{"go", "test", "-v", "./..."}
+				p, ok := m.selectedProject()
+				if ok {
+					cmd := splitCmd(p.TestCmd)
+					if len(cmd) == 0 {
+						_, tc := config.DefaultCommands(p.Language)
+						cmd = splitCmd(tc)
+					}
+					m.LastCmd = cmd
+					m.LastProject = p.Name
+				}
+			}
+			if len(m.LastCmd) == 0 {
+				return m, nil
 			}
 			return m.startTask(m.LastCmd...)
 		case "tab", "shift+tab":
@@ -144,9 +216,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.LastDuration = msg.Duration
 		if msg.Err != nil || msg.ExitCode != 0 {
 			m.Status = "FAILED"
+			if m.LastProject != "" {
+				m.Statuses[m.LastProject] = "FAILED"
+			}
 		} else {
 			m.Status = "PASSED"
+			if m.LastProject != "" {
+				m.Statuses[m.LastProject] = "PASSED"
+			}
 		}
+		m.Durations[m.LastProject] = msg.Duration
 		summary := fmt.Sprintf("\n--- finished in %s (exit %d) ---", msg.Duration.Round(time.Millisecond), msg.ExitCode)
 		if msg.Err != nil {
 			summary = fmt.Sprintf("\n--- failed: %v (exit %d) ---", msg.Err, msg.ExitCode)
@@ -164,6 +243,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m *Model) selectedProject() (config.DiscoveredProject, bool) {
+	if len(m.Projects) == 0 || m.Selected < 0 || m.Selected >= len(m.Projects) {
+		return config.DiscoveredProject{}, false
+	}
+	return m.Projects[m.Selected], true
+}
+
+func splitCmd(s string) []string {
+	return strings.Fields(s)
+}
+
 func (m *Model) startTask(args ...string) (Model, tea.Cmd) {
 	r := runner.NewTaskRunner(context.Background())
 	m.Runner = r
@@ -172,6 +262,9 @@ func (m *Model) startTask(args ...string) (Model, tea.Cmd) {
 	m.LogBuf = ""
 	if m.Ready {
 		m.Viewport.SetContent(m.LogBuf)
+	}
+	if m.LastProject != "" {
+		m.Statuses[m.LastProject] = "RUNNING..."
 	}
 
 	ch := make(chan tea.Msg, 256)
@@ -219,18 +312,43 @@ func (m Model) View() string {
 		logsWidth = 20
 	}
 
-	statusColor := statusStyle
-	statusText := m.Status
-	switch m.Status {
-	case "PASSED":
-		statusColor = passStyle
-	case "FAILED":
-		statusColor = failStyle
-	case "RUNNING...":
-		statusColor = runStyle
+	// Sidebar content
+	var sidebarLines []string
+	sidebarLines = append(sidebarLines, "Projects")
+	if m.ProjectsErr != nil {
+		sidebarLines = append(sidebarLines, "error: "+m.ProjectsErr.Error())
+	} else if !m.ProjectsLoaded {
+		sidebarLines = append(sidebarLines, "scanning...")
+	} else if len(m.Projects) == 0 {
+		sidebarLines = append(sidebarLines, "no projects found")
+	} else {
+		for i, p := range m.Projects {
+			status := m.Statuses[p.Name]
+			if status == "" {
+				status = "IDLE"
+			}
+			color := statusStyle
+			switch status {
+			case "PASSED":
+				color = passStyle
+			case "FAILED":
+				color = failStyle
+			case "RUNNING...":
+				color = runStyle
+			}
+			line := fmt.Sprintf("%s  [%s]", p.Name, color.Render(status))
+			if i == m.Selected {
+				line = selStyle.Render("> " + line)
+			} else {
+				line = "  " + line
+			}
+			sidebarLines = append(sidebarLines, line)
+		}
 	}
+	sidebarLines = append(sidebarLines, "")
+	sidebarLines = append(sidebarLines, "Status: "+m.statusColor(m.Status).Render(m.Status))
+	sidebar := paneStyle.Width(sidebarWidth).Render(strings.Join(sidebarLines, "\n"))
 
-	sidebar := paneStyle.Width(sidebarWidth).Render("Projects\n• demo-go\n• demo-rust\n• demo-node\n\nStatus: " + statusColor.Render(statusText))
 	var logsContent string
 	if m.Ready {
 		logsContent = m.Viewport.View()
@@ -240,10 +358,23 @@ func (m Model) View() string {
 	logs := paneStyle.Width(logsWidth).Render(logsContent)
 	header := headerStyle.Render("Gobuild")
 	layout := lipgloss.JoinHorizontal(lipgloss.Top, sidebar, logs)
-	statusBar := statusStyle.Render("[b] Build  [t] Test  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
+	statusBar := statusStyle.Render("[↑/↓] Select  [b] Build  [t] Test  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
 	if m.LastDuration > 0 {
 		statusBar += statusStyle.Render(fmt.Sprintf("   last: %s", m.LastDuration.Round(time.Millisecond)))
 	}
 	body := fmt.Sprintf("%s\n\n%s\n%s", header, layout, statusBar)
 	return appStyle.Width(m.Width).Height(m.Height).Render(body)
+}
+
+func (m Model) statusColor(s string) lipgloss.Style {
+	switch s {
+	case "PASSED":
+		return passStyle
+	case "FAILED":
+		return failStyle
+	case "RUNNING...":
+		return runStyle
+	default:
+		return statusStyle
+	}
 }

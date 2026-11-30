@@ -13,6 +13,8 @@ type DiscoveredProject struct {
 	Path       string
 	Language   string
 	DetectFile string
+	BuildCmd   string
+	TestCmd    string
 }
 
 // DetectProjectType reports whether a directory contains a recognized project file.
@@ -28,8 +30,17 @@ func detectProjectLanguage(path string) (string, string, bool) {
 	if fileExists(filepath.Join(path, "Cargo.toml")) {
 		return "rust", "Cargo.toml", true
 	}
+	if fileExists(filepath.Join(path, "build.gradle.kts")) {
+		return "kotlin", "build.gradle.kts", true
+	}
+	if fileExists(filepath.Join(path, "build.gradle")) {
+		return "kotlin", "build.gradle", true
+	}
 	if fileExists(filepath.Join(path, "package.json")) {
 		return "node", "package.json", true
+	}
+	if fileExists(filepath.Join(path, "pom.xml")) {
+		return "maven", "pom.xml", true
 	}
 	if fileExists(filepath.Join(path, "Makefile")) {
 		return "make", "Makefile", true
@@ -76,11 +87,14 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 		}
 		seen[key] = struct{}{}
 
+		buildCmd, testCmd := DefaultCommands(lang)
 		projects = append(projects, DiscoveredProject{
 			Name:       filepath.Base(current),
 			Path:       current,
 			Language:   lang,
 			DetectFile: detectFile,
+			BuildCmd:   buildCmd,
+			TestCmd:    testCmd,
 		})
 		return nil
 	}); err != nil {
@@ -107,4 +121,24 @@ func shouldSkipDir(name string) bool {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+// DefaultCommands returns the default build and test commands for a language.
+func DefaultCommands(language string) (string, string) {
+	switch language {
+	case "go":
+		return "go build ./...", "go test -v ./..."
+	case "rust":
+		return "cargo build", "cargo test"
+	case "node":
+		return "npm run build", "npm test"
+	case "kotlin":
+		return "./gradlew build", "./gradlew test"
+	case "maven", "java":
+		return "mvn compile", "mvn test"
+	case "make":
+		return "make", "make test"
+	default:
+		return "", ""
+	}
 }

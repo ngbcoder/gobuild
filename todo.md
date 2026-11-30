@@ -105,6 +105,17 @@
 * \[x] Format pass/fail output indicators with distinct colors using `lipgloss` (Green for Pass, Red for Fail).
 * \[x] Create help message panel displaying available keybindings dynamically based on current focus.
 
+### 2.5 Project Selection \& Built-in Language Support
+
+* \[x] Discover projects from the current working directory on startup (`ProjectsLoadedMsg`).
+* \[x] Render discovered projects in the sidebar with per-project status.
+* \[x] Implement Up/Down (and j/k) selection of the active project.
+* \[x] Run build/test against the selected project (`b`/`t`).
+* \[x] Track per-project status and duration.
+* \[x] Add native detection for Kotlin (Gradle: `build.gradle` / `build.gradle.kts`).
+* \[x] Add native detection for Java/Maven (`pom.xml`).
+* \[x] Add default build/test commands for Kotlin (Gradle) and Java (Maven).
+
 \---
 
 ## Phase 3: Dynamic Plugin System (Weeks 5-6)
