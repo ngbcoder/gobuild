@@ -132,6 +132,7 @@
 * \[x] Prompt to install APK via ADB after a successful Android build.
 * \[x] Run `adb install -r <apk>` (or `installDebug`) on confirmation.
 * \[x] Verify an ADB device is connected before attempting install.
+* \[x] Add ADB connect prompt (`a` key) to connect to a device by IP:port.
 
 \---
 

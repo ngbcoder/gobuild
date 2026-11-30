@@ -4,6 +4,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/Ngbcoder/gobuild/internal/config"
 	"github.com/Ngbcoder/gobuild/internal/runner"
@@ -91,17 +92,27 @@ type Model struct {
 	ConfirmMessage string
 	ConfirmCmd     []string
 
+	// ADB connect prompt
+	AdbConnectPrompt bool
+	AdbInput         textinput.Model
+
 	// Auto-scroll preference
 	AutoScroll bool
 }
 
 // NewModel builds the initial application state for the TUI.
 func NewModel() Model {
+	ti := textinput.New()
+	ti.Placeholder = "192.168.1.10:5555"
+	ti.Focus()
+	ti.CharLimit = 64
+	ti.Width = 30
 	return Model{
 		ActiveView:  DashboardView,
 		Status:      "IDLE",
 		AutoScroll:  true,
 		Statuses:    map[string]string{},
 		Durations:   map[string]time.Duration{},
+		AdbInput:    ti,
 	}
 }

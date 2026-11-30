@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/Ngbcoder/gobuild/internal/config"
@@ -93,6 +94,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		// ADB connect prompt
+		if m.AdbConnectPrompt {
+			switch msg.String() {
+			case "enter":
+				addr := strings.TrimSpace(m.AdbInput.Value())
+				m.AdbConnectPrompt = false
+				m.AdbInput.SetValue("")
+				if addr == "" {
+					return m, nil
+				}
+				return m.startTask("adb", "connect", addr)
+			case "esc":
+				m.AdbConnectPrompt = false
+				m.AdbInput.SetValue("")
+				return m, nil
+			}
+			var cmd tea.Cmd
+			m.AdbInput, cmd = m.AdbInput.Update(msg)
+			return m, cmd
+		}
+
 		// Confirm prompt (e.g. ADB install)
 		if m.ConfirmPrompt {
 			switch msg.String() {
@@ -249,6 +271,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Runner.Cancel()
 			}
 			return m, nil
+		case "a":
+			m.AdbConnectPrompt = true
+			m.AdbInput.SetValue("")
+			m.AdbInput.Focus()
+			return m, textinput.Blink
 		case "g":
 			p, ok := m.selectedProject()
 			if !ok || p.Language != "kotlin" {
@@ -469,6 +496,21 @@ func (m Model) View() string {
 		logsWidth = 20
 	}
 
+	// ADB connect overlay
+	if m.AdbConnectPrompt {
+		lines := []string{
+			headerStyle.Render("ADB Connect"),
+			"Enter device address (ip:port):",
+			m.AdbInput.View(),
+			"",
+			statusStyle.Render("[Enter] Connect  [Esc] Cancel"),
+		}
+		box := paneStyle.Width(50).Render(strings.Join(lines, "\n"))
+		return appStyle.Width(m.Width).Height(m.Height).Render(
+			lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box),
+		)
+	}
+
 	// Confirm prompt overlay
 	if m.ConfirmPrompt {
 		lines := []string{
@@ -568,7 +610,7 @@ func (m Model) View() string {
 	logs := paneStyle.Width(logsWidth).Render(logsContent)
 	header := headerStyle.Render("Gobuild")
 	layout := lipgloss.JoinHorizontal(lipgloss.Top, sidebar, logs)
-	statusBar := statusStyle.Render("[↑/↓] Select  [b] Build  [t] Test  [g] Modules  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
+	statusBar := statusStyle.Render("[↑/↓] Select  [b] Build  [t] Test  [g] Modules  [a] ADB Connect  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
 	if m.LastDuration > 0 {
 		statusBar += statusStyle.Render(fmt.Sprintf("   last: %s", m.LastDuration.Round(time.Millisecond)))
 	}
