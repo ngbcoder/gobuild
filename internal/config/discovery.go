@@ -69,6 +69,7 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 
 	projects := []DiscoveredProject{}
 	seen := map[string]struct{}{}
+	projectLanguages := map[string]string{}
 
 	if err := filepath.WalkDir(root, func(current string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -92,6 +93,12 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 		}
 		seen[key] = struct{}{}
 
+		// Skip nested projects that are submodules of a same-language
+		// parent project (e.g. Gradle `app/` module inside a Kotlin root).
+		if parentLang, ok := projectLanguages[filepath.Dir(current)]; ok && parentLang == lang {
+			return filepath.SkipDir
+		}
+
 		buildCmd, testCmd := DefaultCommands(lang)
 		projects = append(projects, DiscoveredProject{
 			Name:       filepath.Base(current),
@@ -101,6 +108,7 @@ func ScanProjects(root string) ([]DiscoveredProject, error) {
 			BuildCmd:   buildCmd,
 			TestCmd:    testCmd,
 		})
+		projectLanguages[current] = lang
 		return nil
 	}); err != nil {
 		return nil, err

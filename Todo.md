@@ -120,6 +120,7 @@
 
 * \[x] Fix `ScanProjects` skipping the root directory when called with `"."` (`shouldSkipDir`).
 * \[x] Resolve scan root to an absolute path so project names are meaningful.
+* \[x] Filter out same-language nested subprojects (e.g. Gradle `app/` module) from scan results.
 * \[x] Add root-level `main.go` so `go install .` works from the project root.
 * \[x] Document `go install` usage in README.
 
