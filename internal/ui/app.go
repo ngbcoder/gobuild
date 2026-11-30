@@ -79,7 +79,53 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case GradleModulesLoadedMsg:
+		m.LoadingModules = false
+		if msg.Err != nil {
+			m.GradleModulesErr = msg.Err
+		} else {
+			m.GradleModules = msg.Modules
+			m.GradleModulesLoaded = true
+			m.ModulePicker = true
+			m.ModuleIndex = 0
+		}
+		return m, nil
+
 	case tea.KeyMsg:
+		// Gradle module picker mode
+		if m.ModulePicker {
+			total := len(m.GradleModules) + 1
+			switch msg.String() {
+			case "esc":
+				m.ModulePicker = false
+				return m, nil
+			case "up", "k":
+				m.ModuleIndex--
+				if m.ModuleIndex < 0 {
+					m.ModuleIndex = total - 1
+				}
+				return m, nil
+			case "down", "j":
+				m.ModuleIndex++
+				if m.ModuleIndex >= total {
+					m.ModuleIndex = 0
+				}
+				return m, nil
+			case "enter":
+				if m.ModuleIndex == 0 {
+					m.ActiveModule = ""
+				} else {
+					idx := m.ModuleIndex - 1
+					if idx >= 0 && idx < len(m.GradleModules) {
+						m.ActiveModule = m.GradleModules[idx]
+					}
+				}
+				m.ModulePicker = false
+				return m, nil
+			}
+			return m, nil
+		}
+
 		// Global quit
 		if msg.String() == "q" || msg.String() == "ctrl+c" {
 			if m.Runner != nil {
@@ -99,11 +145,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						if m.Selected < 0 {
 							m.Selected = len(m.Projects) - 1
 						}
+						m.ActiveModule = ""
 					} else {
 						m.Selected++
 						if m.Selected >= len(m.Projects) {
 							m.Selected = 0
 						}
+						m.ActiveModule = ""
 					}
 				}
 				return m, nil
@@ -122,10 +170,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !ok {
 				return m, nil
 			}
-			cmd := splitCmd(p.BuildCmd)
-			if len(cmd) == 0 {
-				bc, _ := config.DefaultCommands(p.Language)
-				cmd = splitCmd(bc)
+			var cmd []string
+			if p.Language == "kotlin" && m.ActiveModule != "" {
+				cmd = []string{"./gradlew", m.ActiveModule + ":build"}
+			} else {
+				cmd = splitCmd(p.BuildCmd)
+				if len(cmd) == 0 {
+					bc, _ := config.DefaultCommands(p.Language)
+					cmd = splitCmd(bc)
+				}
 			}
 			if len(cmd) == 0 {
 				return m, nil
@@ -141,10 +194,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !ok {
 				return m, nil
 			}
-			cmd := splitCmd(p.TestCmd)
-			if len(cmd) == 0 {
-				_, tc := config.DefaultCommands(p.Language)
-				cmd = splitCmd(tc)
+			var cmd []string
+			if p.Language == "kotlin" && m.ActiveModule != "" {
+				cmd = []string{"./gradlew", m.ActiveModule + ":test"}
+			} else {
+				cmd = splitCmd(p.TestCmd)
+				if len(cmd) == 0 {
+					_, tc := config.DefaultCommands(p.Language)
+					cmd = splitCmd(tc)
+				}
 			}
 			if len(cmd) == 0 {
 				return m, nil
@@ -157,6 +215,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Runner.Cancel()
 			}
 			return m, nil
+		case "g":
+			p, ok := m.selectedProject()
+			if !ok || p.Language != "kotlin" {
+				return m, nil
+			}
+			m.LoadingModules = true
+			m.GradleModules = nil
+			m.GradleModulesLoaded = false
+			m.GradleModulesErr = nil
+			path := p.Path
+			return m, func() tea.Msg {
+				mods, err := config.GradleModules(path)
+				return GradleModulesLoadedMsg{Modules: mods, Err: err}
+			}
 		case "r":
 			if m.Running {
 				if m.Runner != nil {
@@ -312,6 +384,42 @@ func (m Model) View() string {
 		logsWidth = 20
 	}
 
+	// Gradle module picker overlay
+	if m.ModulePicker || m.LoadingModules {
+		var lines []string
+		lines = append(lines, headerStyle.Render("Gradle Modules"))
+		if m.LoadingModules {
+			lines = append(lines, "loading...")
+		} else if m.GradleModulesErr != nil {
+			lines = append(lines, "error: "+m.GradleModulesErr.Error())
+		} else {
+			// entry 0 = root (all modules)
+			rootLabel := "root (all modules)"
+			if m.ModuleIndex == 0 {
+				lines = append(lines, selStyle.Render("> "+rootLabel))
+			} else {
+				lines = append(lines, "  "+rootLabel)
+			}
+			for i, mod := range m.GradleModules {
+				label := mod
+				if len(label) > 0 && label[0] == ':' {
+					label = label[1:]
+				}
+				if i+1 == m.ModuleIndex {
+					lines = append(lines, selStyle.Render("> "+label))
+				} else {
+					lines = append(lines, "  "+label)
+				}
+			}
+		}
+		lines = append(lines, "")
+		lines = append(lines, statusStyle.Render("[↑/↓] Move  [Enter] Select  [Esc] Cancel"))
+		box := paneStyle.Width(40).Render(strings.Join(lines, "\n"))
+		return appStyle.Width(m.Width).Height(m.Height).Render(
+			lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box),
+		)
+	}
+
 	// Sidebar content
 	var sidebarLines []string
 	sidebarLines = append(sidebarLines, "Projects")
@@ -346,6 +454,9 @@ func (m Model) View() string {
 		}
 	}
 	sidebarLines = append(sidebarLines, "")
+	if m.ActiveModule != "" {
+		sidebarLines = append(sidebarLines, "Module: "+m.ActiveModule)
+	}
 	sidebarLines = append(sidebarLines, "Status: "+m.statusColor(m.Status).Render(m.Status))
 	sidebar := paneStyle.Width(sidebarWidth).Render(strings.Join(sidebarLines, "\n"))
 
@@ -358,7 +469,7 @@ func (m Model) View() string {
 	logs := paneStyle.Width(logsWidth).Render(logsContent)
 	header := headerStyle.Render("Gobuild")
 	layout := lipgloss.JoinHorizontal(lipgloss.Top, sidebar, logs)
-	statusBar := statusStyle.Render("[↑/↓] Select  [b] Build  [t] Test  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
+	statusBar := statusStyle.Render("[↑/↓] Select  [b] Build  [t] Test  [g] Modules  [r] Rerun  [k] Kill  [Tab] Focus  [q] Quit")
 	if m.LastDuration > 0 {
 		statusBar += statusStyle.Render(fmt.Sprintf("   last: %s", m.LastDuration.Round(time.Millisecond)))
 	}

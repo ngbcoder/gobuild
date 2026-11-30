@@ -41,6 +41,12 @@ type ProjectsLoadedMsg struct {
 	Err      error
 }
 
+// GradleModulesLoadedMsg carries discovered Gradle modules.
+type GradleModulesLoadedMsg struct {
+	Modules []string
+	Err     error
+}
+
 // Model stores the application state for the Bubble Tea UI.
 type Model struct {
 	ActiveView ViewMode
@@ -70,6 +76,15 @@ type Model struct {
 	// Per-project status
 	Statuses   map[string]string
 	Durations  map[string]time.Duration
+
+	// Gradle module picker
+	GradleModules      []string
+	GradleModulesErr   error
+	GradleModulesLoaded bool
+	LoadingModules     bool
+	ModulePicker       bool
+	ModuleIndex        int
+	ActiveModule       string
 
 	// Auto-scroll preference
 	AutoScroll bool
