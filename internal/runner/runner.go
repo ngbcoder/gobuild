@@ -1,8 +1,10 @@
 package runner
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"io"
 	"os/exec"
 	"strings"
 	"sync"
@@ -72,4 +74,76 @@ func RunWithTimeout(parent context.Context, timeout time.Duration, name string, 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	return captureOutput(cmd)
+}
+
+// LogLine is a single chunk of output produced by a streaming task.
+type LogLine struct {
+	Text  string
+	IsErr bool
+}
+
+// StreamResult summarizes the outcome of a streaming task.
+type StreamResult struct {
+	Err      error
+	Duration time.Duration
+	ExitCode int
+}
+
+// Start launches name with args using the runner-scoped context and returns
+// channels for output lines and the final result. The line channel is closed
+// once all output has been delivered; the result channel receives exactly one
+// value. Callers must drain the line channel (or range over it) to avoid
+// blocking the producer goroutines.
+func (r *TaskRunner) Start(name string, args ...string) (<-chan LogLine, <-chan StreamResult, error) {
+	cmd := exec.CommandContext(r.ctx, name, args...)
+
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := cmd.Start(); err != nil {
+		return nil, nil, err
+	}
+
+	lineCh := make(chan LogLine, 64)
+	resultCh := make(chan StreamResult, 1)
+
+	start := time.Now()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	scan := func(reader io.Reader, isErr bool) {
+		defer wg.Done()
+		scanner := bufio.NewScanner(reader)
+		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+		for scanner.Scan() {
+			lineCh <- LogLine{Text: scanner.Text(), IsErr: isErr}
+		}
+	}
+
+	go scan(stdoutPipe, false)
+	go scan(stderrPipe, true)
+
+	go func() {
+		wg.Wait()
+		err := cmd.Wait()
+		exitCode := 0
+		if err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				exitCode = ee.ExitCode()
+			} else {
+				exitCode = -1
+			}
+		}
+		resultCh <- StreamResult{Err: err, Duration: time.Since(start), ExitCode: exitCode}
+		close(lineCh)
+	}()
+
+	return lineCh, resultCh, nil
 }

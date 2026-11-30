@@ -82,28 +82,28 @@
 
 ### 2.2 Asynchronous Log Streaming to TUI
 
-* \[ ] Implement pipe readers (`io.Pipe`, `bufio.Scanner`) for non-blocking line reading.
-* \[ ] Define Bubble Tea custom message types (`LogChunkMsg`, `TaskFinishedMsg`, `TaskStartedMsg`).
-* \[ ] Implement dynamic line-by-line append handler in Bubble Tea `Update()` method.
-* \[ ] Connect `bubbles/viewport` component to display active command output.
-* \[ ] Implement auto-scroll to bottom functionality in viewport when new log lines arrive.
-* \[ ] Add manual scrolling controls for the viewport (Up/Down arrow keys, PageUp/PageDown).
+* \[x] Implement pipe readers (`io.Pipe`, `bufio.Scanner`) for non-blocking line reading.
+* \[x] Define Bubble Tea custom message types (`LogChunkMsg`, `TaskFinishedMsg`, `TaskStartedMsg`).
+* \[x] Implement dynamic line-by-line append handler in Bubble Tea `Update()` method.
+* \[x] Connect `bubbles/viewport` component to display active command output.
+* \[x] Implement auto-scroll to bottom functionality in viewport when new log lines arrive.
+* \[x] Add manual scrolling controls for the viewport (Up/Down arrow keys, PageUp/PageDown).
 
 ### 2.3 Interactive Process Control \& Keybindings
 
-* \[ ] Implement `b` keybinding: Trigger project build command.
-* \[ ] Implement `t` keybinding: Trigger project test command.
-* \[ ] Implement `k` keybinding: Terminate active task process context (`SIGKILL` / `SIGINT`).
-* \[ ] Implement `r` keybinding: Cancel current process (if running) and rerun instantly.
-* \[ ] Implement `Tab` / `Shift+Tab` keybindings: Toggle focus between Sidebar and Output Viewport.
-* \[ ] Implement `q` / `Ctrl+C` keybindings: Gracefully shut down active child processes and exit app.
+* \[x] Implement `b` keybinding: Trigger project build command.
+* \[x] Implement `t` keybinding: Trigger project test command.
+* \[x] Implement `k` keybinding: Terminate active task process context (`SIGKILL` / `SIGINT`).
+* \[x] Implement `r` keybinding: Cancel current process (if running) and rerun instantly.
+* \[x] Implement `Tab` / `Shift+Tab` keybindings: Toggle focus between Sidebar and Output Viewport.
+* \[x] Implement `q` / `Ctrl+C` keybindings: Gracefully shut down active child processes and exit app.
 
 ### 2.4 Status Bar \& UI Polish
 
-* \[ ] Implement task execution status indicators: `\[IDLE]`, `\[RUNNING...]`, `\[PASSED]`, `\[FAILED]`.
-* \[ ] Add execution duration display (e.g., `1.2s`, `450ms`) upon task completion.
-* \[ ] Format pass/fail output indicators with distinct colors using `lipgloss` (Green for Pass, Red for Fail).
-* \[ ] Create help message panel displaying available keybindings dynamically based on current focus.
+* \[x] Implement task execution status indicators: `\[IDLE]`, `\[RUNNING...]`, `\[PASSED]`, `\[FAILED]`.
+* \[x] Add execution duration display (e.g., `1.2s`, `450ms`) upon task completion.
+* \[x] Format pass/fail output indicators with distinct colors using `lipgloss` (Green for Pass, Red for Fail).
+* \[x] Create help message panel displaying available keybindings dynamically based on current focus.
 
 \---
 
